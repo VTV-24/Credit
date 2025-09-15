@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Credit Scoring — Dashboard (Frontend)</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+  <!-- Chart.js + PapaParse (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <style>
+    :root{
+      --bg:#0f1724; /* deep navy */
+      --card:#0b1220;
+      --muted:#98a0b3;
+      --accent:#6ee7b7; /* mint */
+      --accent-2:#7dd3fc; /* sky */
+      --glass: rgba(255,255,255,0.04);
+      --radius:14px;
+      color-scheme: dark;
+      font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#071023 0%, #07182a 50%, #071025 100%);color:#e6eef8}
+    .container{max-width:1200px;margin:32px auto;padding:24px}
+    header{display:flex;gap:16px;align-items:center;margin-bottom:18px}
+    .logo{width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;font-weight:800;color:#012;box-shadow:0 6px 18px rgba(61,111,122,0.12)}
+    h1{font-size:20px;margin:0}
+    p.lead{margin:0;color:var(--muted);font-size:13px}
+
+    .grid{display:grid;grid-template-columns:1fr 420px;gap:20px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);padding:18px;border-radius:var(--radius);box-shadow:0 8px 30px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03)}
+    .controls{display:flex;flex-direction:column;gap:12px}
+
+    input[type=file]{display:none}
+    .btn{display:inline-flex;gap:10px;align-items:center;padding:10px 14px;border-radius:10px;background:linear-gradient(90deg,var(--accent),var(--accent-2));color:#012;font-weight:700;border:none;cursor:pointer}
+    .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--accent)}
+
+    .muted{color:var(--muted);font-size:13px}
+    .small{font-size:12px;color:var(--muted)}
+
+    .stats-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+    .stat{background:var(--glass);padding:12px;border-radius:10px}
+    .stat h3{margin:0;font-size:14px}
+    .stat p{margin:6px 0 0;font-weight:700;font-size:18px}
+
+    .section-title{font-weight:700;margin-bottom:8px}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th,td{padding:8px;text-align:left;border-bottom:1px dashed rgba(255,255,255,0.03)}
+    th{color:var(--muted);font-weight:600}
+
+    /* responsive */
+    @media (max-width:980px){
+      .grid{grid-template-columns:1fr;}
+      .stats-grid{grid-template-columns:repeat(2,1fr)}
+    }
+
+    /* nice footer */
+    footer{margin-top:18px;color:var(--muted);font-size:13px;text-align:center}
+
+    /* preview table scroll */
+    .table-wrap{max-height:260px;overflow:auto;border-radius:8px}
+
+    .chip{display:inline-block;padding:6px 10px;border-radius:999px;background:rgba(255,255,255,0.03);font-weight:600}
+
+    /* subtle animated shimmer for placeholder */
+    .placeholder{background:linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.04), rgba(255,255,255,0.02));animation:shimmer 2.6s linear infinite}
+    @keyframes shimmer{0%{background-position:-300px 0}100%{background-position:300px 0}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo">CS</div>
+      <div>
+        <h1>Credit Scoring — Interactive Frontend</h1>
+        <p class="lead">UI để đọc file <code>cs-training.csv</code>, kiểm tra EDA nhanh, visual và export. Không cần backend — chạy toàn bộ ngay trong trình duyệt.</p>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- main left -->
+      <div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+            <div>
+              <div class="section-title">1) Upload dataset (CSV)</div>
+              <div class="small">Chú ý: file có header, cột target tên 'SeriousDlqin2yrs' or 'TARGET'.</div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:center">
+              <label class="btn" for="csvfile">Chọn tệp CSV</label>
+              <input id="csvfile" type="file" accept=".csv" />
+              <button id="demoBtn" class="btn ghost">Tải mẫu (demo)</button>
+            </div>
+          </div>
+
+          <div style="margin-top:14px">
+            <div class="small">Tổng quan</div>
+            <div class="stats-grid" id="overviewStats">
+              <div class="stat placeholder"><h3>Tổng dòng</h3><p id="statRows">—</p></div>
+              <div class="stat placeholder"><h3>Số cột</h3><p id="statCols">—</p></div>
+              <div class="stat placeholder"><h3>Tên target</h3><p id="statTarget">—</p></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:18px">
+          <div class="section-title">2) Target distribution</div>
+          <canvas id="targetChart" height="80"></canvas>
+          <div class="small" style="margin-top:8px">Threshold mặc định để hiển thị tỉ lệ: 0/1</div>
+        </div>
+
+        <div class="card" style="margin-top:18px">
+          <div class="section-title">3) Missing values (top)</div>
+          <canvas id="missingChart" height="80"></canvas>
+          <div class="small" style="margin-top:8px">Danh sách cột có nhiều giá trị thiếu nhất.</div>
+        </div>
+
+        <div class="card" style="margin-top:18px">
+          <div class="section-title">4) Basic numeric stats (preview)</div>
+          <div class="table-wrap" id="statsTableWrap">
+            <table id="statsTable">
+              <thead><tr><th>Feature</th><th>count</th><th>mean</th><th>std</th><th>min</th><th>25%</th><th>50%</th><th>75%</th><th>max</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:18px">
+          <div class="section-title">5) Data preview</div>
+          <div class="table-wrap" id="previewWrap">
+            <table id="previewTable"><thead></thead><tbody></tbody></table>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- right column -->
+      <div>
+        <div class="card">
+          <div class="section-title">Quick actions</div>
+          <div class="controls">
+            <button id="showCols" class="btn ghost">Hiện danh sách cột</button>
+            <button id="downloadSummary" class="btn">Tải báo cáo JSON</button>
+            <button id="openScript" class="btn ghost">Mở code Python (mặc định)</button>
+          </div>
+
+          <hr style="margin:14px 0;border:none;border-top:1px solid rgba(255,255,255,0.03)"/>
+
+          <div class="section-title">Feature importance (placeholder)</div>
+          <div class="small">Do mô hình được train bằng Python; giao diện này chỉ hiển thị ảnh hưởng nếu bạn upload file <code>feature_importances.csv</code> (hai cột: feature,importance).</div>
+          <canvas id="featChart" height="160"></canvas>
+        </div>
+
+        <div class="card" style="margin-top:18px">
+          <div class="section-title">Notes & Next steps</div>
+          <ul class="small" style="line-height:1.6;margin:8px 0;padding-left:18px;color:var(--muted)">
+            <li>Nếu muốn train model trong trình duyệt: dùng TensorFlow.js (không có XGBoost ở đây).</li>
+            <li>Hoặc upload artifacts (preprocessor.joblib, xgb_final_model.joblib) tới backend để dự đoán.</li>
+            <li>Gợi ý: export data summary -> dùng Python script để train/validate như file gốc.</li>
+          </ul>
+        </div>
+
+        <footer class="card" style="margin-top:18px">
+          <div class="small">UI created for: <span class="chip">credit_scoring_give_me_some_credit.py</span></div>
+          <div class="small" style="margin-top:8px">Hướng dẫn: chọn file CSV -> chờ parse -> xem biểu đồ & tải báo cáo.</div>
+        </footer>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // helper functions
+    const el = id => document.getElementById(id);
+    let parsed = null;
+    let headers = [];
+
+    function numberish(v){
+      if(v===null||v===undefined||v==='') return NaN;
+      // remove commas
+      const n = Number(String(v).replace(/,/g,''));
+      return isNaN(n)?NaN:n;
+    }
+
+    function computeBasicStats(rows, cols){
+      const stats = [];
+      cols.forEach(col => {
+        const vals = rows.map(r => numberish(r[col])).filter(x=>!Number.isNaN(x));
+        if(vals.length===0) return;
+        vals.sort((a,b)=>a-b);
+        const count = vals.length;
+        const mean = vals.reduce((a,b)=>a+b,0)/count;
+        const sq = Math.sqrt(vals.reduce((a,b)=>a+Math.pow(b-mean,2),0)/(count-1||1));
+        const min = vals[0];
+        const max = vals[vals.length-1];
+        const q25 = vals[Math.floor((count-1)*0.25)];
+        const q50 = vals[Math.floor((count-1)*0.5)];
+        const q75 = vals[Math.floor((count-1)*0.75)];
+        stats.push({feature:col,count,mean:safe(mean),std:safe(sq),min:safe(min),q25:safe(q25),q50:safe(q50),q75:safe(q75),max:safe(max)});
+      });
+      return stats;
+    }
+    function safe(x){return (isNaN(x)||x===Infinity)?'—':(Math.round(x*100)/100).toLocaleString();}
+
+    function renderPreview(rows, max=10){
+      const thead = document.querySelector('#previewTable thead');
+      const tbody = document.querySelector('#previewTable tbody');
+      thead.innerHTML = '';
+      tbody.innerHTML = '';
+      if(!rows || rows.length===0) return;
+      headers = Object.keys(rows[0]);
+      const tr = document.createElement('tr');
+      headers.forEach(h=>{const th=document.createElement('th');th.textContent=h;tr.appendChild(th)});
+      thead.appendChild(tr);
+      rows.slice(0,max).forEach(r=>{
+        const tr2=document.createElement('tr');
+        headers.forEach(h=>{const td=document.createElement('td');td.textContent=r[h];tr2.appendChild(td)});
+        tbody.appendChild(tr2);
+      });
+    }
+
+    function buildTargetDistribution(rows){
+      const targetNames = ['SeriousDlqin2yrs','TARGET'];
+      let tgtCol = null;
+      for(const t of targetNames) if(rows[0] && rows[0].hasOwnProperty(t)){tgtCol=t;break}
+      if(!tgtCol){el('statTarget').textContent='(không tìm thấy)';return null}
+      const counts = rows.reduce((acc,r)=>{const v=r[tgtCol]===''||r[tgtCol]===null?null:String(r[tgtCol]).trim();acc[v] = (acc[v]||0)+1;return acc},{})
+      el('statTarget').textContent=tgtCol;
+      return {col:tgtCol,counts}
+    }
+
+    function topMissing(rows){
+      const miss = {};
+      if(!rows || rows.length===0) return [];
+      Object.keys(rows[0]).forEach(c=>miss[c]=0);
+      rows.forEach(r=>{Object.keys(r).forEach(c=>{if(r[c]===null||r[c]==='') miss[c]++})});
+      const arr=Object.keys(miss).map(k=>({col:k,missing:miss[k]})).sort((a,b)=>b.missing-a.missing);
+      return arr.slice(0,12);
+    }
+
+    // charts
+    let targetChart=null, missingChart=null, featChart=null;
+    function drawTarget(dist){
+      if(!dist) return;
+      const labels=Object.keys(dist.counts);
+      const data=labels.map(l=>dist.counts[l]);
+      if(targetChart) targetChart.destroy();
+      targetChart = new Chart(el('targetChart'),{type:'doughnut',data:{labels,data: {datasets:[{data,backgroundColor:['#60a5fa','#34d399','#f472b6','#fbbf24']}] }},options:{plugins:{legend:{position:'bottom',labels:{color:'#bcccdc'}}}}});
+    }
+    function drawMissing(top){
+      const labels = top.map(x=>x.col);
+      const data = top.map(x=>x.missing);
+      if(missingChart) missingChart.destroy();
+      missingChart = new Chart(el('missingChart'),{type:'bar',data:{labels,datasets:[{label:'Missing count',data}]},options:{indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#9fb0c6'},grid:{display:false}},y:{ticks:{color:'#9fb0c6'},grid:{display:false}}}}});
+    }
+    function drawFeatureImportance(list){
+      if(!list || list.length===0){
+        if(featChart) featChart.destroy();
+        featChart = new Chart(el('featChart'),{type:'bar',data:{labels:['no data'],datasets:[{data:[1]}]},options:{plugins:{legend:{display:false}}}});
+        return;
+      }
+      const labels = list.map(x=>x.feature).slice(0,12).reverse();
+      const data = list.map(x=>Number(x.importance)).slice(0,12).reverse();
+      if(featChart) featChart.destroy();
+      featChart = new Chart(el('featChart'),{type:'bar',data:{labels,datasets:[{label:'importance',data}]},options:{indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#9fb0c6'},grid:{display:false}},y:{ticks:{color:'#9fb0c6'},grid:{display:false}}}}});
+    }
+
+    // parse
+    el('csvfile').addEventListener('change', e=>{
+      const f = e.target.files[0];
+      if(!f) return;
+      Papa.parse(f,{header:true,dynamicTyping:false,skipEmptyLines:true,complete:results=>{
+        parsed = results.data;
+        onDataLoaded(parsed);
+      }});
+    });
+
+    // demo button: small synthetic sample (first few rows) for testing
+    el('demoBtn').addEventListener('click', ()=>{
+      const sample = `SeriousDlqin2yrs,RevolvingUtilizationOfUnsecuredLines,age,NumberOfTime30-59DaysPastDueNotWorse,DebtRatio,MonthlyIncome,NumberOfOpenCreditLinesAndLoans,NumberOfTimes90DaysLate,NumberRealEstateLoansOrLines,NumberOfTime60-89DaysPastDueNotWorse,NumberOfDependents\n0,0.766126,45,0,0.802983,9120,13,0,6,0,2\n0,0.957151,40,0,0.121876,2600,4,0,4,0,1\n1,0.658180,58,1,0.085113,3360,10,0,2,0,2\n0,0.233810,44,0,0.036000,6240,4,0,2,0,2\n0,0.240845,34,0,0.061000,NA,2,0,0,0,0`;
+      const results = Papa.parse(sample,{header:true,skipEmptyLines:true});
+      parsed = results.data;
+      onDataLoaded(parsed);
+    });
+
+    function onDataLoaded(rows){
+      // basic overview
+      el('statRows').textContent = rows.length.toLocaleString();
+      el('statCols').textContent = Object.keys(rows[0]).length;
+
+      // preview
+      renderPreview(rows, 10);
+
+      // target
+      const dist = buildTargetDistribution(rows);
+      drawTarget(dist);
+
+      // missing
+      const top = topMissing(rows);
+      drawMissing(top);
+
+      // numeric stats: try to detect numeric cols
+      const numericCols = Object.keys(rows[0]).filter(c=>rows.some(r=>!isNaN(numberish(r[c]))));
+      const stats = computeBasicStats(rows, numericCols);
+      const tbody = document.querySelector('#statsTable tbody'); tbody.innerHTML='';
+      stats.forEach(s=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML=`<td>${s.feature}</td><td>${s.count}</td><td>${s.mean}</td><td>${s.std}</td><td>${s.min}</td><td>${s.q25}</td><td>${s.q50}</td><td>${s.q75}</td><td>${s.max}</td>`;
+        tbody.appendChild(tr);
+      });
+
+      // feature importance placeholder: none
+      drawFeatureImportance([]);
+    }
+
+    el('showCols').addEventListener('click',()=>{
+      if(!parsed){alert('Chưa upload file CSV.');return}
+      alert('Columns:\n\n' + Object.keys(parsed[0]).join('\n'));
+    });
+
+    el('downloadSummary').addEventListener('click',()=>{
+      if(!parsed){alert('Chưa upload file CSV.');return}
+      const top = topMissing(parsed);
+      const dist = buildTargetDistribution(parsed);
+      const numericCols = Object.keys(parsed[0]).filter(c=>parsed.some(r=>!isNaN(numberish(r[c]))));
+      const stats = computeBasicStats(parsed,numericCols);
+      const out = {rows:parsed.length, cols:Object.keys(parsed[0]).length, target:dist?dist.col:null, target_counts:dist?dist.counts:null, missing_top:top, numeric_stats:stats};
+      const blob = new Blob([JSON.stringify(out,null,2)],{type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href=url; a.download='data_summary.json'; a.click(); URL.revokeObjectURL(url);
+    });
+
+    el('openScript').addEventListener('click',()=>{
+      window.open('https://gist.github.com/','_blank');
+    });
+
+    // initial empty charts
+    drawTarget({col:'(none)',counts:{'—':1}});
+    drawMissing([{col:'—',missing:1}]);
+    drawFeatureImportance([]);
+  </script>
+</body>
+</html>
